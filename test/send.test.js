@@ -29,6 +29,23 @@ test('[SKIP] on a reply endpoint clears the typing indicator of that message', (
   assert.deepEqual(files, ['C0123-1763280001.000200.done']);
 });
 
+test('[SKIP] writes the typing marker under the configured ZYLOS_DATA_DIR', t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'slack-send-data-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const home = path.join(root, 'home');
+  const zylosDir = path.join(root, 'zylos');
+  const dataDir = path.join(root, 'mounted-data');
+  const marker = 'C0123-1763280001.000200.done';
+  const result = spawnSync(process.execPath, [SEND, 'C0123|type:group|msg:1763280001.000200', '[SKIP]'], {
+    encoding: 'utf8',
+    env: { HOME: home, ZYLOS_DIR: zylosDir, ZYLOS_DATA_DIR: dataDir, SLACK_BOT_TOKEN: '' },
+  });
+
+  assert.equal(result.status, 0, result.stderr);
+  assert.deepEqual(fs.readdirSync(path.join(dataDir, 'typing')), [marker]);
+  assert.equal(fs.existsSync(path.join(zylosDir, 'components/slack/typing', marker)), false);
+});
+
 for (const endpoint of ['C0123', 'U0123', 'C0123|type:group']) {
   test(`no msg in ${JSON.stringify(endpoint)}: no "-undefined.done" file is written`, () => {
     const { r, files } = runSkip(endpoint);
