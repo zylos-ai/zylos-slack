@@ -13,9 +13,10 @@ import {
   readBodyWithinLimit,
 } from '../src/lib/files.js';
 
-// message.js resolves its media directory from HOME when it is imported.
+// message.js resolves its media directory at import time.
 const home = fs.mkdtempSync(path.join(os.tmpdir(), 'slack-files-'));
-process.env.HOME = home;
+process.env.ZYLOS_DIR = path.join(home, 'zylos');
+process.env.ZYLOS_DATA_DIR = path.join(home, 'zylos/components/slack');
 const { downloadFile } = await import('../src/lib/message.js');
 const { DEFAULT_CONFIG } = await import('../src/lib/config.js');
 

@@ -1,9 +1,10 @@
 import fs from 'fs';
+import os from 'node:os';
 import path from 'path';
 import { CONNECTION_MODE, DM_POLICY, GROUP_MODE, GROUP_POLICY } from './constants.js';
 
-const HOME = process.env.HOME;
-export const DATA_DIR = path.join(HOME, 'zylos/components/slack');
+export const ZYLOS_DIR = process.env.ZYLOS_DIR || path.join(os.homedir(), 'zylos');
+export const DATA_DIR = process.env.ZYLOS_DATA_DIR || path.join(ZYLOS_DIR, 'components/slack');
 export const CONFIG_PATH = path.join(DATA_DIR, 'config.json');
 
 export const DEFAULT_CONFIG = {
