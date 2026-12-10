@@ -1,6 +1,5 @@
 import fs from 'node:fs';
 
-const MAX_ATTACHMENT_COMMENT_LENGTH = 4000;
 const MAX_ATTACHMENTS = 10;
 const STAGING_DIRECTORY = '/zylos/data/.c4-outbound';
 const STAGED_PATH = /^\/zylos\/data\/\.c4-outbound\/[0-9a-f]{32}\/([^/]+)$/;
@@ -53,9 +52,6 @@ export function readOutbound(args) {
   if (Object.hasOwn(packet, 'attachments') && (!Array.isArray(attachments) || !attachments.length
     || attachments.length > MAX_ATTACHMENTS || !attachments.every(isAttachment))) {
     throw new Error('Invalid Slack C4 delivery attachments');
-  }
-  if (attachments && content.length > MAX_ATTACHMENT_COMMENT_LENGTH) {
-    throw new Error('Slack attachment text exceeds 4000 UTF-16 code units. Shorten the body before sending.');
   }
   return { endpoint: endpoint_id, message: content, attachments };
 }

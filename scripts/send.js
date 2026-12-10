@@ -31,12 +31,14 @@ import {
 } from '../src/lib/session-group.js';
 
 const TYPING_DIR = path.join(DATA_DIR, 'typing');
+// Slack documents msg_too_long but gives no numeric limit for initial_comment.
+const MAX_ATTACHMENT_COMMENT_LENGTH = 4000;
 
 async function send(delivery) {
   const { endpoint: endpointRaw, message, attachments } = delivery;
   const endpoint = parseEndpoint(endpointRaw);
   assertUserIdEndpointIsDm(endpointRaw);
-  if (message.trim() === '[SKIP]') {
+  if (!attachments && message.trim() === '[SKIP]') {
     markTypingDone(endpoint);
     return;
   }
@@ -55,9 +57,15 @@ async function send(delivery) {
     const threadTs = endpoint.thread || endpoint.msg;
     const opts = {};
     if (threadTs) opts.thread_ts = threadTs;
+    const sendBody = () => sendLongMessage(channel, message, {
+      ...opts,
+      useMarkdown: getConfig().message?.useMarkdown ?? true,
+    });
 
     if (files) {
-      await sendAttachments(channel, message, files, opts);
+      const sendBodySeparately = message.length > MAX_ATTACHMENT_COMMENT_LENGTH;
+      if (sendBodySeparately) await sendBody();
+      await sendAttachments(channel, sendBodySeparately ? '' : message, files, opts);
       return;
     }
 
@@ -76,11 +84,7 @@ async function send(delivery) {
         await sendFile(channel, cleanPath, opts);
       }
     } else {
-      // Text message
-      await sendLongMessage(channel, message, {
-        thread_ts: opts.thread_ts,
-        useMarkdown: getConfig().message?.useMarkdown ?? true,
-      });
+      await sendBody();
     }
   }
   if (attachments) await withOutboundFiles(attachments, deliver);
