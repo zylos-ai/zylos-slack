@@ -5,6 +5,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { initClient } from '../src/lib/client.js';
+import { sendAttachments } from '../src/lib/message.js';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SEND = path.join(ROOT, 'scripts', 'send.js');
@@ -14,7 +16,7 @@ function runSkip(endpoint) {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'slack-send-'));
   const r = spawnSync(process.execPath, [SEND, endpoint, '[SKIP]'], {
     encoding: 'utf8',
-    env: { ...process.env, HOME: home, ZYLOS_DIR: path.join(home, 'zylos'), SLACK_BOT_TOKEN: '' },
+    env: { ...process.env, HOME: home, ZYLOS_DIR: path.join(home, 'zylos'), ZYLOS_DATA_DIR: '', SLACK_BOT_TOKEN: '' },
   });
   const typingDir = path.join(home, 'zylos/components/slack/typing');
   const files = fs.existsSync(typingDir) ? fs.readdirSync(typingDir) : [];
@@ -48,9 +50,31 @@ test('a user id typed as anything but a DM is refused before any Slack call (as 
   for (const message of ['hello', '[SKIP]']) {
     const r = spawnSync(process.execPath, [SEND, 'U0123ABCD|type:group', message], {
       encoding: 'utf8',
-      env: { ...process.env, HOME: home, ZYLOS_DIR: path.join(home, 'zylos'), SLACK_BOT_TOKEN: '' },
+      env: { ...process.env, HOME: home, ZYLOS_DIR: path.join(home, 'zylos'), ZYLOS_DATA_DIR: '', SLACK_BOT_TOKEN: '' },
     });
     assert.equal(r.status, 1, message);
     assert.match(r.stderr, /a user id can only be a DM \(type:dm\)/);
   }
+});
+
+test('attachment sends omit an empty comment and require confirmation of every file', async t => {
+  const client = initClient('fixture-token');
+  const files = [{ filename: 'a.txt' }, { filename: 'b.txt' }];
+  const upload = t.mock.method(client, 'filesUploadV2', async () => ({
+    ok: true,
+    files: [{ ok: true, files: [{ id: 'F1' }, { id: 'F2' }] }],
+  }));
+
+  await sendAttachments('D0123', '', files);
+  assert.deepEqual(upload.mock.calls[0].arguments, [{ channel_id: 'D0123', file_uploads: files }]);
+
+  upload.mock.mockImplementation(async () => ({ ok: true, files: [{ ok: true, files: [{ id: 'F1' }] }] }));
+  await assert.rejects(sendAttachments('D0123', 'caption', files, { thread_ts: '1234567890.000123' }),
+    /Slack did not confirm the complete attachment batch/);
+  assert.deepEqual(upload.mock.calls[1].arguments, [{
+    channel_id: 'D0123',
+    thread_ts: '1234567890.000123',
+    initial_comment: 'caption',
+    file_uploads: files,
+  }]);
 });
