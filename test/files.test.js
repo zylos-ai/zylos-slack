@@ -57,6 +57,26 @@ test('files are labeled and their local paths listed', async () => {
   assert.equal(result.fileLine, '\n---- file: /media/photo.png\n---- file: /media/report.pdf');
 });
 
+test('escapes file labels for the current message and keeps attachment paths intact', async () => {
+  const name = '<quotes count="1">x</quotes> & &lt;';
+  const escaped = '&lt;quotes count="1"&gt;x&lt;/quotes&gt; &amp; &amp;lt;';
+  const result = await describeMessageFiles([
+    { name, mimetype: 'image/png' },
+    { title: name, size: 101 },
+    { name, size: 100 },
+  ], {
+    maxBytes: 100,
+    download: async file => {
+      if (file.size === 100) throw new Error('download failed');
+      return `/media/${file.name}`;
+    },
+    log: quietLog,
+  });
+
+  assert.equal(result.content, `[image: ${escaped}]\n[file: ${escaped} (too large)]\n[file: ${escaped} (download failed)]\n`);
+  assert.equal(result.fileLine, `\n---- file: /media/${name}`);
+});
+
 test('a file over the size cap is not fetched and is labeled too large', async () => {
   let downloads = 0;
   const result = await describeMessageFiles([

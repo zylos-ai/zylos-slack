@@ -33,6 +33,7 @@ import { withTimeout } from './lib/timeout.js';
 import { MessageDeduplicator } from './lib/dedup.js';
 import { describeMessageFiles, getMediaLimits } from './lib/files.js';
 import { isGroupAccessAllowed } from './lib/policy.js';
+import { formatContextLine } from './lib/current-message-text.js';
 
 // ── Constants ──
 
@@ -209,7 +210,7 @@ async function handleDM(event) {
   // Build message content: file labels, then text
   let { content, fileLine } = await describeFiles(event.files);
 
-  // Text content
+  // Slack already escapes user text in event.text.
   const text = event.text || '';
   if (text) content += text;
   if (!content.trim()) return;
@@ -224,7 +225,7 @@ async function handleDM(event) {
         for (const r of replies) {
           if (r.ts === event.ts) continue;
           const rName = r.user ? await getUserName(r.user) : 'bot';
-          lines.push(`${rName}: ${r.text || '(media)'}`);
+          lines.push(formatContextLine(rName, r.text || '(media)'));
         }
         return lines.length > 0 ? `<thread-context>\n${lines.join('\n')}\n</thread-context>\n\n` : '';
       })(), THREAD_CONTEXT_DEADLINE_MS, 'thread context');

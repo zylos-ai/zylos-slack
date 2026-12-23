@@ -4,6 +4,8 @@
  * added to the message delivered to Core.
  */
 
+import { escapeRawText } from './current-message-text.js';
+
 // Defaults follow the wecom component (`media.max_download_size_mb`, 50MB).
 export const DEFAULT_MAX_DOWNLOAD_SIZE_MB = 50;
 export const DEFAULT_DOWNLOAD_TIMEOUT_SECONDS = 30;
@@ -92,23 +94,24 @@ export async function describeMessageFiles(files, { download, maxBytes, log = co
 
   for (const file of files || []) {
     const name = file.name || file.title || file.id || 'file';
+    const label = escapeRawText(name);
     if (Number(file.size) > maxBytes) {
       log.warn(`[slack] File not downloaded (${file.size} bytes, limit ${maxBytes}): ${name}`);
-      content += `[file: ${name} (too large)]\n`;
+      content += `[file: ${label} (too large)]\n`;
       continue;
     }
     try {
       const localPath = await download(file);
       const isImage = file.mimetype?.startsWith('image/');
-      content += isImage ? `[image: ${name}]\n` : `[file: ${name}]\n`;
+      content += isImage ? `[image: ${label}]\n` : `[file: ${label}]\n`;
       fileLine += `\n---- file: ${localPath}`;
     } catch (err) {
       if (err instanceof FileTooLargeError) {
         log.warn(`[slack] File not downloaded (over ${maxBytes} bytes): ${name}`);
-        content += `[file: ${name} (too large)]\n`;
+        content += `[file: ${label} (too large)]\n`;
       } else {
         log.warn('[slack] File download failed:', err.message);
-        content += `[file: ${name} (download failed)]\n`;
+        content += `[file: ${label} (download failed)]\n`;
       }
     }
   }

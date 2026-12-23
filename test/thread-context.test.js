@@ -65,6 +65,27 @@ test('nothing to show: empty string', async () => {
   }), '');
 });
 
+test('escapes thread messages and sender names while preserving Slack entities in text', async () => {
+  const ctx = await formatThreadContext({
+    threadTs: ROOT,
+    currentTs: '1763280002.000000',
+    messages: [
+      msg(ROOT, 'U1', '<quotes count="1">x</quotes> & &lt;ok&gt; &amp;'),
+      { ts: '1763280001.000000', username: 'bot <2> &', text: 'ordinary text' },
+    ],
+    limit: 5,
+    getUserName: async () => '<alice> & &lt;',
+  });
+  assert.equal(ctx, [
+    '<thread-context>',
+    '[thread root] &lt;alice&gt; &amp; &amp;lt;: &lt;quotes count="1"&gt;x&lt;/quotes&gt; &amp; &lt;ok&gt; &amp;',
+    'bot &lt;2&gt; &amp;: ordinary text',
+    '</thread-context>',
+    '',
+    '',
+  ].join('\n'));
+});
+
 test('fetchThreadMessages follows the cursor, bounded by maxPages', async () => {
   const calls = [];
   const client = {
@@ -117,6 +138,19 @@ const THREAD_REPLY = { ts: '1763280003.000100', thread_ts: ROOT };
 const TOP_LEVEL = { ts: '1763280003.000100' };
 const THREAD_ROOT_EVENT = { ts: ROOT, thread_ts: ROOT };
 const THREAD_CTX = '<thread-context>\n[thread root] alice: root\n</thread-context>\n\n';
+
+test('escapes group history sender and text while retaining previously escaped labels', async () => {
+  const ctx = await buildGroupContext({
+    event: TOP_LEVEL,
+    history: [
+      { from: '<alice> &', text: '<quotes count="1">x</quotes> & @&lt;Bob&gt; &amp;lt;' },
+      { from: 'bob', text: 'current' },
+    ],
+    limit: 5,
+    supportsSessionGroup: true,
+  });
+  assert.equal(ctx, '<group-context>\n&lt;alice&gt; &amp;: &lt;quotes count="1"&gt;x&lt;/quotes&gt; &amp; @&lt;Bob&gt; &amp;lt;\n</group-context>\n\n');
+});
 
 test('old Core: channel thread content is exactly 0.1.3 and Slack is never called', async () => {
   for (const event of [THREAD_REPLY, TOP_LEVEL, THREAD_ROOT_EVENT]) {

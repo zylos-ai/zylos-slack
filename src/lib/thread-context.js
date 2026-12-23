@@ -9,11 +9,12 @@
  * capped at MAX_PAGES (1000 messages), so in a longer thread the newest replies
  * may be missing (known limitation).
  *
- * Only a multi-session Core gets it (buildGroupContext): on an older Core the
- * content stays exactly what 0.1.3 sent (the in-memory <group-context>).
+ * Only a multi-session Core gets it (buildGroupContext). An older Core
+ * receives the in-memory <group-context>.
  */
 
 import { withTimeout } from './timeout.js';
+import { formatContextLine } from './current-message-text.js';
 
 const MAX_PAGES = 5;
 const PAGE_SIZE = 200;
@@ -86,12 +87,14 @@ export async function formatThreadContext({ threadTs, currentTs, messages, limit
   const nameOf = async m => (m.user ? await getUserName(m.user) : (m.username || 'bot'));
   const lines = [];
   if (root && root.ts !== currentTs) {
-    lines.push(`[thread root] ${await nameOf(root)}: ${root.text || '(media)'}`);
+    lines.push(`[thread root] ${formatContextLine(await nameOf(root), root.text || '(media)')}`);
   }
   if (replies.length > recent.length) {
     lines.push(`(${replies.length - recent.length} earlier replies omitted)`);
   }
-  for (const m of recent) lines.push(`${await nameOf(m)}: ${m.text || '(media)'}`);
+  for (const m of recent) {
+    lines.push(formatContextLine(await nameOf(m), m.text || '(media)'));
+  }
   if (lines.length === 0) return '';
   return `<thread-context>\n${lines.join('\n')}\n</thread-context>\n\n`;
 }
@@ -131,8 +134,8 @@ export async function buildChannelThreadContext({
  *   the thread is its own session group, so use the Slack thread context
  *   (`fetchThreadContext()`), falling back to the in-memory history when that
  *   returns ''.
- * - Otherwise (older Core, or a top-level message): the in-memory history
- *   exactly as in 0.1.3; `fetchThreadContext` is not called.
+ * - Otherwise (older Core, or a top-level message): use the in-memory
+ *   history without calling `fetchThreadContext`.
  * @param {object} opts
  * @param {object} opts.event - Slack message event (ts, thread_ts)
  * @param {object[]} opts.history - in-memory history incl. the current message
@@ -148,6 +151,6 @@ export async function buildGroupContext({ event, history, limit, supportsSession
   }
   const contextMsgs = history.slice(-limit - 1, -1); // exclude current
   if (contextMsgs.length === 0) return '';
-  const lines = contextMsgs.map(m => `${m.from}: ${m.text}`);
+  const lines = contextMsgs.map(m => formatContextLine(m.from, m.text));
   return `<group-context>\n${lines.join('\n')}\n</group-context>\n\n`;
 }
