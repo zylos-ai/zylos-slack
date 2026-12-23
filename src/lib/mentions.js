@@ -1,4 +1,5 @@
 import { GROUP_MODE, SLACK_MESSAGE_SUBTYPE_VALUES } from './constants.js';
+import { escapeRawText, escapeSlackText } from './current-message-text.js';
 
 const SLACK_USER_MENTION_PATTERN = /<@([A-Z0-9]+)(?:\|([^>]+))?>/g;
 
@@ -16,7 +17,8 @@ export function isBotMentioned(text, botUserId) {
 
 /**
  * Replace Slack's raw <@USER_ID> markup with readable @display-name text.
- * Each distinct user is resolved at most once per message.
+ * Each distinct user is resolved at most once per message. Slack has already
+ * escaped text around the mentions.
  */
 export async function resolveUserMentions(text, resolveUserName) {
   if (!text || typeof resolveUserName !== 'function') return text || '';
@@ -29,11 +31,12 @@ export async function resolveUserMentions(text, resolveUserName) {
     const userId = match[1];
     if (labels.has(userId)) continue;
 
+    const fallback = escapeSlackText(match[2] || userId);
     try {
       const name = await resolveUserName(userId);
-      labels.set(userId, name || match[2] || userId);
+      labels.set(userId, name ? escapeRawText(name) : fallback);
     } catch {
-      labels.set(userId, match[2] || userId);
+      labels.set(userId, fallback);
     }
   }
 

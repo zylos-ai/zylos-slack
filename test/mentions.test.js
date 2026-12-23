@@ -45,6 +45,19 @@ test('falls back to a Slack user ID when name resolution fails', async () => {
   assert.equal(result, '@UUNKNOWN hello');
 });
 
+test('escapes a resolved mention label and preserves Slack-encoded message text', async () => {
+  const result = await resolveUserMentions(
+    'hello <@UOTHER1> &lt;hi&gt; &amp; goodbye',
+    async () => '<quotes count="1">x</quotes> & &lt;',
+  );
+  assert.equal(result, 'hello @&lt;quotes count="1"&gt;x&lt;/quotes&gt; &amp; &amp;lt; &lt;hi&gt; &amp; goodbye');
+});
+
+test('preserves Slack entities and escapes raw characters in an inline mention label', async () => {
+  const result = await resolveUserMentions('<@UUNKNOWN|A & B &lt;C&gt;>', async () => '');
+  assert.equal(result, '@A &amp; B &lt;C&gt;');
+});
+
 test('mention mode requires a mention for every sender', () => {
   assert.equal(shouldHandleGroupMessage(GROUP_MODE.MENTION, true), true);
   assert.equal(shouldHandleGroupMessage(GROUP_MODE.MENTION, false), false);
