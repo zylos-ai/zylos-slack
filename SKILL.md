@@ -1,6 +1,6 @@
 ---
 name: slack
-version: 0.2.0
+version: 0.2.1
 description: >
   Slack communication channel. Receives messages via Slack Events API
   (Socket Mode or webhook) and sends messages via Slack Web API.

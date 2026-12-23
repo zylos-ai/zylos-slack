@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.1 (2026-12-23)
+
+- **Fix:** user-supplied text in the `<current-message>` block (file names, DM
+  and channel thread context, group history senders and bodies, @-mention
+  names) is now escaped (`& < >`), without double-escaping text Slack already
+  encoded (zylos-ai/zylos-slack#18, #19).
+
 ## 0.2.0 (2026-11-17)
 
 ### Summary
