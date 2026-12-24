@@ -117,6 +117,23 @@ export async function sendFile(channel, filePath, opts = {}) {
   return res;
 }
 
+/** Publish the uploads together with their optional comment in one Slack message. */
+export async function sendAttachments(channel, text, files, { thread_ts } = {}) {
+  const result = await getClient().filesUploadV2({
+    channel_id: channel,
+    ...(thread_ts ? { thread_ts } : {}),
+    ...(text ? { initial_comment: text } : {}),
+    file_uploads: files,
+  });
+  const completions = result.files ?? [];
+  const [completion] = completions;
+  if (result.ok !== true || completions.length !== 1 || completion?.ok !== true
+    || completion.files?.length !== files.length) {
+    throw new Error('Slack did not confirm the complete attachment batch');
+  }
+  return result;
+}
+
 /**
  * Download a Slack file to local media directory.
  * The whole download (headers and body) is aborted after timeoutMs, and a

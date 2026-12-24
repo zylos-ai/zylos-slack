@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Send text with up to ten native Slack attachments from Core's stdin delivery
+  packet. Bodies over 4,000 UTF-16 code units are sent in text chunks before the
+  attachment batch. Older Core releases can still send individual media messages.
+
 ## 0.2.0 (2026-11-17)
 
 ### Summary

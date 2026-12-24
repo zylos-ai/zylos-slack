@@ -2,6 +2,7 @@
 
 /**
  * C4 outbound interface for Slack.
+ * With no arguments, read the C4 delivery packet from stdin.
  *
  * Usage:
  *   node send.js <endpoint> <message>
@@ -18,64 +19,35 @@ import dotenv from 'dotenv';
 import path from 'path';
 import fs from 'fs';
 
-dotenv.config({ path: path.join(process.env.HOME, 'zylos/.env') });
-
 import { initClient, getClient } from '../src/lib/client.js';
-import { getConfig, DATA_DIR } from '../src/lib/config.js';
+import { getConfig, DATA_DIR, ZYLOS_DIR } from '../src/lib/config.js';
 import {
-  sendText, sendMarkdown, sendLongMessage,
-  sendImage, sendFile,
+  sendLongMessage, sendImage, sendFile, sendAttachments,
 } from '../src/lib/message.js';
+import { readOutbound, withOutboundFiles } from '../src/lib/outbound.js';
 import { parseEndpoint } from '../src/lib/endpoint.js';
 import {
   assertUserIdEndpointIsDm, isSlackUserId, resolveUserDmChannel,
 } from '../src/lib/session-group.js';
 
 const TYPING_DIR = path.join(DATA_DIR, 'typing');
+// Slack documents msg_too_long but gives no numeric limit for initial_comment.
+const MAX_ATTACHMENT_COMMENT_LENGTH = 4000;
 
-// Parse arguments
-const args = process.argv.slice(2);
-if (args.length < 2) {
-  console.error('Usage: send.js <endpoint> <message>');
-  process.exit(1);
-}
-
-const endpointRaw = args[0];
-const message = args.slice(1).join(' ');
-
-const endpoint = parseEndpoint(endpointRaw);
-
-// A user id is only ever a DM (same rule as scripts/session-group.js), so
-// `U…|type:group` is refused instead of being sent to the user's DM.
-try {
+async function send(delivery) {
+  const { endpoint: endpointRaw, message, attachments } = delivery;
+  const endpoint = parseEndpoint(endpointRaw);
   assertUserIdEndpointIsDm(endpointRaw);
-} catch (err) {
-  console.error(`[send] ${err.message}`);
-  process.exit(1);
-}
+  if (!attachments && message.trim() === '[SKIP]') {
+    markTypingDone(endpoint);
+    return;
+  }
+  if (!process.env.SLACK_BOT_TOKEN) dotenv.config({ path: path.join(ZYLOS_DIR, '.env') });
+  const botToken = process.env.SLACK_BOT_TOKEN;
+  if (!botToken) throw new Error('SLACK_BOT_TOKEN not set. In a sandbox, allow its name in the Slack profile.');
+  initClient(botToken);
 
-// Check for [SKIP] (smart group: no response needed)
-if (message.trim() === '[SKIP]') {
-  markTypingDone(endpoint);
-  process.exit(0);
-}
-
-// Initialize client
-const botToken = process.env.SLACK_BOT_TOKEN;
-if (!botToken) {
-  console.error('[send] SLACK_BOT_TOKEN not set');
-  process.exit(1);
-}
-
-initClient(botToken);
-
-const config = getConfig();
-
-// Check for media
-const mediaMatch = message.match(/^\[MEDIA:(\w+)\](.+)$/);
-
-async function send() {
-  try {
+  async function deliver(files) {
     // A user id is sent to the user's 1:1 DM (conversations.open, cached); file
     // uploads need the D… channel, and it is the same conversation (and
     // session group) as the user's inbound DMs.
@@ -85,14 +57,25 @@ async function send() {
     const threadTs = endpoint.thread || endpoint.msg;
     const opts = {};
     if (threadTs) opts.thread_ts = threadTs;
+    const sendBody = () => sendLongMessage(channel, message, {
+      ...opts,
+      useMarkdown: getConfig().message?.useMarkdown ?? true,
+    });
 
+    if (files) {
+      const sendBodySeparately = message.length > MAX_ATTACHMENT_COMMENT_LENGTH;
+      if (sendBodySeparately) await sendBody();
+      await sendAttachments(channel, sendBodySeparately ? '' : message, files, opts);
+      return;
+    }
+
+    const mediaMatch = message.match(/^\[MEDIA:(\w+)\](.+)$/);
     if (mediaMatch) {
       const [, mediaType, mediaPath] = mediaMatch;
       const cleanPath = mediaPath.trim();
 
       if (!fs.existsSync(cleanPath)) {
-        console.error(`[send] File not found: ${cleanPath}`);
-        process.exit(1);
+        throw new Error(`File not found: ${cleanPath}`);
       }
 
       if (mediaType === 'image') {
@@ -101,20 +84,12 @@ async function send() {
         await sendFile(channel, cleanPath, opts);
       }
     } else {
-      // Text message
-      await sendLongMessage(channel, message, {
-        thread_ts: opts.thread_ts,
-        useMarkdown: config.message?.useMarkdown ?? true,
-      });
+      await sendBody();
     }
-
-    // Mark typing done
-    markTypingDone(endpoint);
-    process.exit(0);
-  } catch (err) {
-    console.error(`[send] Error: ${err.message}`);
-    process.exit(1);
   }
+  if (attachments) await withOutboundFiles(attachments, deliver);
+  else await deliver();
+  markTypingDone(endpoint);
 }
 
 async function openDmChannel(userId) {
@@ -133,4 +108,10 @@ function markTypingDone(ep) {
   } catch {}
 }
 
-send();
+try {
+  await send(readOutbound(process.argv.slice(2)));
+  process.exit(0);
+} catch (err) {
+  console.error(`[send] Error: ${err.message}`);
+  process.exit(1);
+}

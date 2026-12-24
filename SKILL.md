@@ -11,6 +11,13 @@ description: >
   (5) configuring the bot (admin CLI, markdown settings),
   (6) troubleshooting Slack message delivery issues.
 type: communication
+c4:
+  delivery: stdin
+c4_capabilities:
+  attachments: true
+sandbox:
+  env: [SLACK_BOT_TOKEN]
+  domains: [slack.com, files.slack.com]
 
 lifecycle:
   npm: true
@@ -131,8 +138,13 @@ EOF
 cat <<'EOF' | node ~/zylos/.claude/skills/comm-bridge/scripts/c4-send.js "slack" "<user_id>"
 Hello!
 EOF
+```
 
-# Image / file
+Send attachments per the comm-bridge rules.
+
+On older Core releases, send each file or image as its own message:
+
+```bash
 cat <<'EOF' | node ~/zylos/.claude/skills/comm-bridge/scripts/c4-send.js "slack" "<channel_id>|type:dm"
 [MEDIA:image]/path/to/img.png
 EOF
@@ -140,6 +152,10 @@ cat <<'EOF' | node ~/zylos/.claude/skills/comm-bridge/scripts/c4-send.js "slack"
 [MEDIA:file]/path/to/doc.pdf
 EOF
 ```
+
+For sandboxed sends, the deployment profile must allow `SLACK_BOT_TOKEN`
+through `env.allowNames` and allow network access to Slack's Web API and upload
+hosts. The sender exits with an error if the token is unavailable.
 
 Endpoint format: `channelId|type:<dm|group>|msg:timestamp[|thread:threadTs]`.
 A reply goes into the message's thread (`thread`, else `msg`), so a top-level
